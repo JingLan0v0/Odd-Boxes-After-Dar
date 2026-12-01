@@ -19,7 +19,7 @@
       <h1>今晚的箱子<span>不对劲</span></h1>
     </header>
     <section id="start-menu" class="station" aria-label="主菜单">
-      <h1 class="menu-logo"><img class="pixel-art" src="./menu-title.png" width="174" height="31" alt="今晚的箱子不对劲"></h1>
+      <h1 class="menu-logo"><img class="pixel-art" src="./menu-title-hero.png" width="180" height="84" alt="今晚的箱子不对劲"></h1>
       <div class="menu-options">
         <div class="menu-actions">
           <button type="button" id="open-night" class="primary-button"><img class="pixel-art" src="./menu-night.png" width="108" height="30" alt="开始肉鸽"></button>
@@ -59,7 +59,7 @@
       <button type="button" id="back-from-quit" class="secondary-button">返回主菜单</button>
     </section>
     <div id="play-screen" hidden>
-      <h1 class="play-logo"><img class="pixel-art" src="./menu-title.png" width="174" height="31" alt="今晚的箱子不对劲"></h1>
+      <h1 class="play-logo"><img class="pixel-art" src="./play-title.png" width="234" height="38" alt="今晚的箱子不对劲"></h1>
       <section class="station" aria-labelledby="level-title">
         <div class="station-header">
           <div class="playing-profile">
@@ -73,6 +73,7 @@
         <div class="station-intro">
           <div class="level-heading">
             <h2 id="level-title" tabindex="-1"></h2>
+            <span id="night-coins" class="night-coins" hidden role="status"><strong>0</strong></span>
             <span id="night-health" class="night-health" role="status" hidden>
               <span class="night-hearts" aria-hidden="true"><span>♥</span><span>♥</span><span>♥</span></span>
               <span class="night-health-label">生命 3/3</span>
@@ -93,11 +94,10 @@
               <span class="night-spin-label">摇转轮</span>
             </button>
           </div>
-          <p id="scout-status" role="status"></p>
+          <p id="scout-status" role="status" hidden></p>
           <div class="night-supply" aria-label="夜班道具">
-            <button type="button" id="night-cheese"><strong>奶酪</strong><small>在脚下放诱饵</small></button>
-            <button type="button" id="night-bell"><strong>停机铃</strong><small>取消本回合追击</small></button>
-            <span id="night-coins" class="night-coins" role="status"><strong>0</strong> 金币</span>
+            <button type="button" id="night-cheese"><strong><span>奶酪</span></strong><small>在脚下放诱饵</small></button>
+            <button type="button" id="night-bell"><strong><span>停机铃</span></strong><small>取消本回合追击</small></button>
           </div>
         </div>
         <div class="board-stage">
@@ -197,7 +197,7 @@
               </table>
               <p>开局带 1 块奶酪、1 个停机铃和 1 张返工券。散牌不发道具。额外道具来自三连奖励或三宝箱。散牌的同类靴子各算一次。</p>
               <ul>
-                <li>巡箱鼠回合末基础走 1 格，可以通过打开的木门。只要有路通往未送达的箱子，它就会优先追箱。没有通往箱子的路时，它会攻击这回合能咬到的兔子。被咬扣 1 点生命。</li>
+                <li>巡箱鼠回合末基础走 1 格，可以通过打开的木门。它站在门格上时会卡住木门，直到离开才可能关上。只要有路通往未送达的箱子，它就会优先追箱。没有通往箱子的路时，它会攻击这回合能咬到的兔子。被咬扣 1 点生命。</li>
                 <li>兔子每轮有 3 点生命，跨房间保留，归零时本轮结束。</li>
                 <li>箱子全被偷走时本轮结束。只要还有箱子，把剩下的全部送达就能上楼。</li>
                 <li>每个箱子首次结算送达得 2 金币。前两回合各走至少两步可各得 1 金币，五回合且 15 步以内通关另得 1 金币。</li>

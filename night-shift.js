@@ -11,7 +11,7 @@ const CHEST_NIGHT_SAVE_KEY = "odd-boxes-night-shift-v4";
 const ADDITIVE_NIGHT_SAVE_KEY = "odd-boxes-night-shift-v3";
 const REEL_NIGHT_SAVE_KEY = "odd-boxes-night-shift-v2";
 const LEGACY_NIGHT_SAVE_KEY = "odd-boxes-night-shift-v1";
-const NIGHT_RULES_VERSION = 11;
+const NIGHT_RULES_VERSION = 12;
 const NIGHT_SCOUT_MAX_STEPS = 4;
 const NIGHT_MAX_HEALTH = 3;
 const NIGHT_ITEMS = {
@@ -149,7 +149,8 @@ function readNightRun() {
   try {
     const run = JSON.parse(localStorage.getItem(NIGHT_SAVE_KEY));
     if (validNightRun(run)) {
-      return { ...run, previousV9ActionCount: run.actions.length, previousV10ActionCount: run.actions.length };
+      return { ...run, previousV9ActionCount: run.actions.length, previousV10ActionCount: run.actions.length,
+        previousV11ActionCount: run.actions.length };
     }
     const mixed = JSON.parse(localStorage.getItem(MIXED_NIGHT_SAVE_KEY));
     if (validNightRun(mixed)) return { ...mixed, previousV8ActionCount: mixed.actions.length };
@@ -193,6 +194,7 @@ function readNightPlayers() {
         let run = validNightRun(player.run) ? player.run : null;
         if (run && !(saved.rules >= 10)) run = { ...run, previousV9ActionCount: run.actions.length };
         if (run && !(saved.rules >= 11)) run = { ...run, previousV10ActionCount: run.actions.length };
+        if (run && !(saved.rules >= 12)) run = { ...run, previousV11ActionCount: run.actions.length };
         const best = Number.isSafeInteger(player.best) && player.best > 0 ? player.best : 0;
         return [{ name: player.name, best: Math.max(best, run ? nightFloorNumber(run) : 0), run }];
       });
@@ -409,7 +411,9 @@ function settleTowerTurn(map, state) {
   let bitten = false;
   let stolen = 0;
   trails.forEach(function (trail, index) {
-    const gateOpen = scoutGateOpen(map, { ...state, boxes });
+    const gateOpen = map.gates.size > 0 && scoutGateOpen(map, {
+      ...state, boxes, scout: scouts[0], otherScouts: scouts.slice(1)
+    });
     for (const point of trail) {
       if (scouts.some((rat, other) => other !== index && sameCell(rat, point))) break;
       if (sameCell(point, state.player)) {
@@ -452,33 +456,33 @@ function makeNightSession(level, supply, health, floor = 1, coins = 0) {
 
 function beginNightRoom(run) {
   const session = makeNightSession(nightRoom(run), run.supply, run.health, nightFloorNumber(run), run.coins || 0);
-  const doorUpgrade = run.previousV9ActionCount;
-  const priorityUpgrade = run.previousV10ActionCount;
+  const oldRuleEnds = [
+    run.previousActionCount, run.previousV3ActionCount, run.previousV4ActionCount,
+    run.previousV5ActionCount, run.previousV6ActionCount, run.previousV7ActionCount,
+    run.previousV8ActionCount, run.previousV9ActionCount, run.previousV10ActionCount, run.previousV11ActionCount
+  ];
+  function upgradeAt(index) {
+    for (let version = 9; version < NIGHT_RULES_VERSION; version++) {
+      if (index === oldRuleEnds[version - 2]) upgradeNightScoutRoutes(session, version, version + 1);
+    }
+  }
   for (const [index, action] of run.actions.entries()) {
-    if (index === doorUpgrade) upgradeNightScoutRoutes(session, 9, 10);
-    if (index === priorityUpgrade) upgradeNightScoutRoutes(session, 10, 11);
-    const rules = index < (run.previousActionCount || 0) ? 2
-      : index < (run.previousV3ActionCount || 0) ? 3
-        : index < (run.previousV4ActionCount || 0) ? 4
-          : index < (run.previousV5ActionCount || 0) ? 5
-            : index < (run.previousV6ActionCount || 0) ? 6
-              : index < (run.previousV7ActionCount || 0) ? 7
-                : index < (run.previousV8ActionCount || 0) ? 8
-                  : index < (doorUpgrade || 0) ? 9
-                    : index < (priorityUpgrade || 0) ? 10 : NIGHT_RULES_VERSION;
+    upgradeAt(index);
+    const oldVersion = oldRuleEnds.findIndex(end => index < end);
+    const rules = oldVersion < 0 ? NIGHT_RULES_VERSION : oldVersion + 2;
     const result = nightAction(session, action, rules);
     if (!result || result.blocked) return null;
   }
-  if (run.actions.length === doorUpgrade) upgradeNightScoutRoutes(session, 9, 10);
-  if (run.actions.length === priorityUpgrade) upgradeNightScoutRoutes(session, 10, 11);
+  upgradeAt(run.actions.length);
   return session;
 }
 
 function upgradeNightScoutRoutes(session, previous, rules) {
   const upgrade = function (state) {
-    if (state.rules !== previous || !state.remaining || nightWon(session.map, state) || nightLost(state)) return state;
-    const next = { ...state, rules, trail: [], otherTrails: [] };
-    return state.stopped ? next : planTowerScouts(session.map, next);
+    if (state.rules !== previous) return state;
+    const next = { ...state, rules };
+    if (!state.remaining || state.stopped || nightWon(session.map, state) || nightLost(state)) return next;
+    return planTowerScouts(session.map, { ...next, trail: [], otherTrails: [] });
   };
   session.state = upgrade(session.state);
   session.history = session.history.map(turn => ({ ...turn, state: upgrade(turn.state) }));

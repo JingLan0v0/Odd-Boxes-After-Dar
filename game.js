@@ -68,9 +68,11 @@ function pressureState(map, state) {
   const playerKey = cellKey(map, state.player);
   const playerOnPlate = map.plates.has(playerKey);
   const boxOnPlate = state.boxes.some(function (box) { return map.plates.has(cellKey(map, box)); });
-  // An open gate stays clear until anything standing in its doorway moves out.
+  const inGate = point => map.gates.has(cellKey(map, point));
+  const scoutInGate = state.rules >= 12 &&
+    ((state.scout && inGate(state.scout)) || state.otherScouts?.some(inGate));
   const gateOpen = playerOnPlate || boxOnPlate || map.gates.has(playerKey) ||
-    state.boxes.some(function (box) { return map.gates.has(cellKey(map, box)); });
+    state.boxes.some(inGate) || Boolean(scoutInGate);
   return { playerOnPlate: playerOnPlate, boxOnPlate: boxOnPlate, gateOpen: gateOpen };
 }
 
@@ -133,7 +135,7 @@ function step(map, state, direction) {
   const boxTravels = [];
   let playerTravel = null;
   if (map.belts.size || map.portals.size) {
-    const gateAfterPush = map.gates.size === 0 || pressureState(map, { player: player, boxes: boxes }).gateOpen;
+    const gateAfterPush = map.gates.size === 0 || pressureState(map, { ...state, player, boxes }).gateOpen;
     const hasBox = function (point) { return boxes.some(function (box) { return sameCell(box, point); }); };
     // Resolve boxes before the player and trigger terrain at most once per piece per turn.
     moved.forEach(function (index) {
@@ -224,7 +226,8 @@ const rewindBadge = document.getElementById("night-rewinds");
 const restartLabel = document.getElementById("night-restart-label");
 const restartDialog = document.getElementById("night-restart");
 const nightBestLabel = document.getElementById("night-best");
-const nightCoinCount = document.querySelector("#night-coins strong");
+const nightCoins = document.getElementById("night-coins");
+const nightCoinCount = nightCoins.querySelector("strong");
 const shopDialog = document.getElementById("night-shop");
 const shopCoinCount = shopDialog.querySelector(".night-shop-coin-count");
 const shopBalanceText = shopDialog.querySelector(".night-shop-balance-text");
@@ -272,8 +275,16 @@ function piece(className, point, container) {
   sprite.className = "sprite";
   pixels.className = "pixel-art";
   pixels.setAttribute("aria-hidden", "true");
-  drawPixelSprite(pixels, point.type || "worker");
+  const type = point.type || "worker";
+  drawPixelSprite(pixels, type);
   sprite.appendChild(pixels);
+  if (PIXEL_SPRITES[type].stride) {
+    const stride = pixels.cloneNode();
+    sprite.classList.add("has-stride");
+    stride.classList.add("stride-pose");
+    drawPixelSprite(stride, type, true);
+    sprite.appendChild(stride);
+  }
   element.appendChild(sprite);
   return element;
 }
@@ -341,6 +352,8 @@ function loadBoard(level, resume) {
   nightSteps.hidden = !nightSession;
   nightBestLabel.hidden = !nightSession;
   nightHealth.hidden = !nightSession;
+  nightCoins.hidden = !nightSession;
+  message.hidden = Boolean(nightSession);
   nightRulesButton.hidden = !nightSession;
   restartButton.querySelector("img").hidden = Boolean(nightSession);
   restartLabel.hidden = !nightSession;
@@ -433,7 +446,6 @@ function renderNight(solved, delivered) {
   if (state.bait) place(baitMarker, state.bait);
   baitMarker.hidden = !state.bait || finished;
   const trails = [state.trail, ...state.otherTrails];
-  const distance = trails.reduce((sum, trail) => sum + trail.length, 0);
   const threatened = trails.some(trail => trail.some(point => scoutWillBite(state, point)));
   intentMarkers.forEach(function (markers, rat) {
     markers.forEach(function (marker, index) {
@@ -460,13 +472,12 @@ function renderNight(solved, delivered) {
   nightMachine.dataset.phase = spinning ? "rolling" : active ? "active" : "ready";
   updateText(spinLabel, spinning ? "转动中" : active ? "结束回合" : "摇转轮");
   spinButton.disabled = Boolean(finished || spinning || openChest || (active && !canEndNightTurn(map, state)));
-  const warning = state.stopped ? "鼠已停机" : threatened ? "鼠盯上兔子 · 离开红框"
-    : distance ? "巡箱鼠将走 " + distance + " 格" : "鼠暂无路线";
+  const warning = state.stopped ? "鼠已停机" : threatened ? "鼠盯上兔子 · 离开红框" : "";
   const ready = state.bitten ? "被咬了！失去 1 点生命" : state.stolen ? "本回合被偷 " + state.stolen + " 箱"
-    : state.coinGain ? "本回合 +" + state.coinGain + " 金币" : state.roll ? "" : "先摇三列，凑齐三个触发倍率";
-  const match = noRewindPrize ? "三连返工券库存不变 · "
-    : effect?.matching ? "三连" + NIGHT_FACES[effect.matching].name + " · " : "";
-  const advice = openChest ? "三连宝箱 · 自选道具" : active ? match + warning : ready;
+    : state.coinGain ? "本回合 +" + state.coinGain + " 金币" : "";
+  const match = noRewindPrize ? "三连返工券库存不变"
+    : effect?.matching ? "三连" + NIGHT_FACES[effect.matching].name : "";
+  const advice = openChest ? "三连宝箱 · 自选道具" : active ? [match, warning].filter(Boolean).join(" · ") : ready;
   const notice = finished ? "" : spinning ? "转轮滚动中…" : advice;
   updateText(scoutStatus, notice);
   scoutStatus.hidden = !notice;
@@ -479,14 +490,14 @@ function renderNight(solved, delivered) {
   playingProfile.setAttribute("aria-label", nightPlayer.name + "，第" + floor + "层");
   updateText(nightBestLabel, "最高" + nightBest + "层");
   updateText(nightCoinCount, String(state.coins));
-  updateText(cheeseButton.firstElementChild, NIGHT_ITEMS.cheese.name + " ×" + supply.cheese);
-  updateText(bellButton.firstElementChild, NIGHT_ITEMS.bell.name + " ×" + supply.bell);
+  updateText(cheeseButton.querySelector("strong span"), NIGHT_ITEMS.cheese.name + " ×" + supply.cheese);
+  updateText(bellButton.querySelector("strong span"), NIGHT_ITEMS.bell.name + " ×" + supply.bell);
   updateText(rewindBadge, "×" + supply.rewind);
   undoButton.setAttribute("aria-label", "撤回，剩余 " + supply.rewind + " 张返工券");
   undoButton.disabled = solved || spinning || openChest || !supply.rewind || !history.length;
   cheeseButton.disabled = !active || spinning || !supply.cheese || !nightFloor(map, state.player) ||
     Boolean(state.bait && sameCell(state.bait, state.player));
-  bellButton.disabled = !active || spinning || !supply.bell || !distance;
+  bellButton.disabled = !active || spinning || !supply.bell || !trails.some(trail => trail.length);
   receiptLayer.classList.toggle("night-failed", failed);
   receiptLayer.hidden = !finished;
   nightChest.hidden = !openChest;
@@ -717,14 +728,31 @@ function useNightReels() {
 function animatePieces(elements, effect) {
   if (elements.length === 0) return;
   elements.forEach(function (element) { element.removeAttribute("data-motion"); });
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   // Commit the reset so quick consecutive moves can replay the same animation.
   void board.offsetWidth;
   elements.forEach(function (element) { element.setAttribute("data-motion", effect); });
 }
 
+board.addEventListener("animationend", function (event) {
+  const layer = event.target;
+  if (!layer.classList.contains("sprite")) return;
+  const element = layer.parentElement;
+  if (element.dataset.motion === event.animationName) element.removeAttribute("data-motion");
+});
+
 function animateNightScout(previous) {
   const oldRats = nightScouts(previous);
-  const moved = nightScouts(state).map((rat, index) => sameCell(rat, oldRats[index]) ? null : scoutPieces[index]).filter(Boolean);
+  const moved = nightScouts(state).flatMap(function (rat, index) {
+    const old = oldRats[index];
+    if (sameCell(rat, old)) return [];
+    const element = scoutPieces[index];
+    if (rat.x !== old.x) element.classList.toggle("facing-left", rat.x < old.x);
+    const distance = Math.abs(rat.x - old.x) + Math.abs(rat.y - old.y);
+    element.style.setProperty("--stride-duration", Math.min(340, 175 + (distance - 1) * 55) + "ms");
+    element.style.setProperty("--stride-count", distance);
+    return [element];
+  });
   animatePieces(moved, "walk");
   if (state.health < previous.health) {
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -981,6 +1009,14 @@ onMenuAction(document.getElementById("back-from-characters"), function () {
 });
 cheeseButton.title = NIGHT_ITEMS.cheese.hint;
 bellButton.title = NIGHT_ITEMS.bell.hint;
+cheeseButton.firstElementChild.prepend(nightFaceArt("cheese"));
+bellButton.firstElementChild.prepend(nightFaceArt("bell"));
+const hudCoin = document.createElement("canvas");
+hudCoin.className = "pixel-art";
+hudCoin.setAttribute("role", "img");
+hudCoin.setAttribute("aria-label", "金币");
+drawPixelSprite(hudCoin, "shop-coin");
+nightCoins.prepend(hudCoin);
 cheeseButton.addEventListener("click", function () { useNightItem("cheese"); });
 bellButton.addEventListener("click", function () { useNightItem("bell"); });
 spinButton.addEventListener("click", useNightReels);
